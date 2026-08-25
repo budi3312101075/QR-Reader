@@ -1,0 +1,9 @@
+pyinstaller --onefile --noconsole --clean --version-file version.txt --icon=logo.ico autocopy.py
+
+python -m PyInstaller --onefile --noconsole --clean --version-file version.txt --icon=logo.ico --add-data "logo.ico;." autocopy.py
+
+pyinstaller --onefile --noconsole --clean --version-file version.txt --icon=icon.png --add-data "../frontend/dist;dist" main.py
+
+pyinstaller --onefile --windowed --icon="icon.ico" --add-data "../frontend/dist;dist" main.py
+
+pyinstaller --onefile --windowed --icon="icon.ico" --add-data "../dist;dist" main.py
