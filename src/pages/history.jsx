@@ -44,35 +44,6 @@ function formatDate(iso) {
   });
 }
 
-function CopyButton({ text }) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = async (e) => {
-    e.stopPropagation();
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1200);
-    } catch (err) {
-      console.error("Gagal copy:", err);
-    }
-  };
-
-  return (
-    <button
-      onClick={handleCopy}
-      className={`inline-flex items-center justify-center w-7 h-7 rounded-md border shrink-0 transition-colors ${
-        copied
-          ? "border-emerald-300 bg-emerald-50 text-emerald-600"
-          : "border-stone-200 bg-white text-stone-400 hover:text-cyan-600 hover:border-cyan-300 hover:bg-cyan-50"
-      }`}
-      title="Copy value"
-    >
-      {copied ? <Check size={13} /> : <Copy size={13} />}
-    </button>
-  );
-}
-
 const History = () => {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -81,6 +52,7 @@ const History = () => {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [deletingId, setDeletingId] = useState(null);
+  const [copiedId, setCopiedId] = useState(null);
 
   const getData = async () => {
     setLoading(true);
@@ -136,6 +108,15 @@ const History = () => {
     }
   };
 
+  const handleCopy = async (item) => {
+    try {
+      await navigator.clipboard.writeText(item.value);
+      setCopiedId(item.id);
+      setTimeout(() => setCopiedId(null), 1200);
+    } catch {
+      window.prompt("Copy manual (Ctrl+C):", item.value);
+    }
+  };
   useEffect(() => {
     getData();
   }, []);
@@ -315,7 +296,21 @@ const History = () => {
                             <span className="truncate font-scan-mono text-stone-600">
                               {item.value}
                             </span>
-                            <CopyButton text={item.value} />
+                            <button
+                              onClick={() => handleCopy(item)}
+                              className={`inline-flex items-center justify-center w-7 h-7 rounded-md border shrink-0 transition-colors ${
+                                copiedId === item.id
+                                  ? "border-emerald-300 bg-emerald-50 text-emerald-600"
+                                  : "border-stone-200 bg-white text-stone-400 hover:text-cyan-600 hover:border-cyan-300 hover:bg-cyan-50"
+                              }`}
+                              title="Copy value"
+                            >
+                              {copiedId === item.id ? (
+                                <Check size={13} />
+                              ) : (
+                                <Copy size={13} />
+                              )}
+                            </button>
                           </div>
                         </td>
                         <td className="px-4 py-3 text-right">
@@ -383,7 +378,21 @@ const History = () => {
                       <span className="flex-1 text-xs font-scan-mono text-stone-600 break-all">
                         {item.value}
                       </span>
-                      <CopyButton text={item.value} />
+                      <button
+                        onClick={() => handleCopy(item)}
+                        className={`inline-flex items-center justify-center w-7 h-7 rounded-md border shrink-0 transition-colors ${
+                          copiedId === item.id
+                            ? "border-emerald-300 bg-emerald-50 text-emerald-600"
+                            : "border-stone-200 bg-white text-stone-400 hover:text-cyan-600 hover:border-cyan-300 hover:bg-cyan-50"
+                        }`}
+                        title="Copy value"
+                      >
+                        {copiedId === item.id ? (
+                          <Check size={13} />
+                        ) : (
+                          <Copy size={13} />
+                        )}
+                      </button>
                     </div>
                   </div>
                 ))}
