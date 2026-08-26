@@ -1,5 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import { QrCode, History, ScanQrCode } from "lucide-react";
+import logo from "../images/logo.png";
 
 export function Layout({ children }) {
   const location = useLocation();
@@ -14,11 +15,7 @@ export function Layout({ children }) {
     <div className="flex flex-col lg:flex-row min-h-screen bg-slate-50 text-slate-800 overflow-x-hidden">
       <nav className="fixed z-50 bg-white border-slate-200 shadow-md bottom-0 left-0 w-full h-16 flex flex-row justify-around items-center lg:top-0 lg:h-screen lg:w-56 lg:flex-col lg:justify-start lg:items-stretch lg:py-6 border-t lg:border-t-0 lg:border-r">
         <div className="hidden lg:block px-6 mb-6">
-          <img
-            src="./logo.png"
-            alt="logo"
-            className="w-64 h-16 object-contain"
-          />
+          <img src={logo} alt="logo" className="w-64 h-16 object-contain" />
         </div>
         {MENU_ITEMS.map(({ icon: Icon, label, to }) => {
           const isActive = location.pathname === to;

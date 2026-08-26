@@ -1,6 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { HashRouter } from "react-router-dom";
+import { BrowserRouter, HashRouter } from "react-router-dom";
 import ThemeProvider from "./utils/ThemeContext";
 import App from "./App";
 import "react-toastify/dist/ReactToastify.css";
@@ -11,10 +11,12 @@ registerSW({ immediate: true });
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <HashRouter>
+    <BrowserRouter basename="/qr-reader">
+      {/* <HashRouter> */}
       <ThemeProvider>
         <App />
       </ThemeProvider>
-    </HashRouter>
+      {/* </HashRouter> */}
+    </BrowserRouter>
   </React.StrictMode>,
 );
