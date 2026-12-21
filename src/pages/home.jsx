@@ -13,6 +13,7 @@ import {
   PackageSearch,
   Copy,
   Check,
+  Download,
 } from "lucide-react";
 import { getBarcodeInfo } from "../utils/Utils";
 import { toBlob } from "html-to-image";
@@ -40,11 +41,34 @@ const TYPE_OPTIONS = [
   { value: "DATA_MATRIX", label: "Data Matrix" },
 ];
 
+// Ambil gambar dari file upload dan ubah ke PNG (clipboard hanya support PNG).
+// Foto HP bisa sangat besar, jadi di-resize maksimal 1600px sisi terpanjang.
+const fileToPngDataUrl = (file, maxSize = 1600) =>
+  new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/png"));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Gagal load gambar"));
+    };
+    img.src = url;
+  });
+
 export default function Home() {
   const cardRef = useRef(null);
   const videoRef = useRef(null);
   const readerRef = useRef(null);
   const fileInputRef = useRef(null);
+  const lastDecodeRef = useRef({ value: "", time: 0 });
 
   const [isScanning, setIsScanning] = useState(false);
   const [devices, setDevices] = useState([]);
@@ -107,7 +131,29 @@ export default function Home() {
     expectedValueRef.current = expectedValue;
   }, [expectedValue]);
 
-  const handleDecoded = useCallback((rawFormat, value) => {
+  // Capture frame video saat barcode berhasil terbaca
+  const captureFrame = useCallback(() => {
+    const v = videoRef.current;
+    if (!v || !v.videoWidth) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = v.videoWidth;
+    canvas.height = v.videoHeight;
+    canvas.getContext("2d").drawImage(v, 0, 0);
+    return canvas.toDataURL("image/png");
+  }, []);
+
+  const handleDecoded = useCallback((rawFormat, value, evidence = null) => {
+    // Scan kontinu memanggil callback terus untuk barcode yang sama.
+    // Abaikan value yang sama dalam 2 detik supaya tidak spam log/capture.
+    const now = Date.now();
+    if (
+      lastDecodeRef.current.value === value &&
+      now - lastDecodeRef.current.time < 2000
+    ) {
+      return;
+    }
+    lastDecodeRef.current = { value, time: now };
+
     const { resolvedType, info, market } = getBarcodeInfo(rawFormat, value);
 
     const currentExpectedType = expectedTypeRef.current;
@@ -138,6 +184,7 @@ export default function Home() {
       typeMatch,
       valueMatch,
       judgement,
+      evidence,
       scannedAt: new Date().toLocaleTimeString(),
     };
 
@@ -145,14 +192,22 @@ export default function Home() {
     setHistory((prev) => [result, ...prev].slice(0, 20));
   }, []);
 
-  const copyCardAsImage = useCallback(async () => {
-    if (!cardRef.current) return;
-    try {
-      const blob = await toBlob(cardRef.current, {
+  // Render isi cardRef (card + evidence) jadi satu gambar PNG
+  const renderCardBlob = useCallback(
+    () =>
+      toBlob(cardRef.current, {
         pixelRatio: 2,
         backgroundColor: "#F0EBDD",
         cacheBust: true,
-      });
+      }),
+    [],
+  );
+
+  // Copy card + evidence jadi satu gambar
+  const copyCardAsImage = useCallback(async () => {
+    if (!cardRef.current) return;
+    try {
+      const blob = await renderCardBlob();
       await navigator.clipboard.write([
         new ClipboardItem({ "image/png": blob }),
       ]);
@@ -161,7 +216,23 @@ export default function Home() {
     } catch (err) {
       setError("Gagal copy card sebagai gambar.");
     }
-  }, []);
+  }, [renderCardBlob]);
+
+  // Download card + evidence jadi satu file PNG
+  const downloadCard = useCallback(async () => {
+    if (!cardRef.current || !lastResult) return;
+    try {
+      const blob = await renderCardBlob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `scan-${lastResult.scannedAt.replace(/[^\d]/g, "")}.png`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError("Gagal download gambar.");
+    }
+  }, [renderCardBlob, lastResult]);
 
   const startScan = useCallback(() => {
     if (!selectedDeviceId || !readerRef.current) return;
@@ -187,14 +258,14 @@ export default function Home() {
             ? result.getBarcodeFormat()
             : result.format;
           const rawFormat = BarcodeFormat[formatValue] || String(formatValue);
-          handleDecoded(rawFormat, result.getText());
+          handleDecoded(rawFormat, result.getText(), captureFrame());
         }
         if (err && !(err instanceof NotFoundException)) {
           setError(err.message || "Gagal decode barcode.");
         }
       },
     );
-  }, [selectedDeviceId, handleDecoded]);
+  }, [selectedDeviceId, handleDecoded, captureFrame]);
 
   const stopScan = useCallback(() => {
     readerRef.current?.reset();
@@ -225,14 +296,16 @@ export default function Home() {
       const imageUrl = URL.createObjectURL(file);
       const imageReader = new BrowserMultiFormatReader();
 
-      imageReader
-        .decodeFromImageUrl(imageUrl)
-        .then((result) => {
+      Promise.all([
+        imageReader.decodeFromImageUrl(imageUrl),
+        fileToPngDataUrl(file).catch(() => null),
+      ])
+        .then(([result, evidenceUrl]) => {
           const formatValue = result.getBarcodeFormat
             ? result.getBarcodeFormat()
             : result.format;
           const rawFormat = BarcodeFormat[formatValue] || String(formatValue);
-          handleDecoded(rawFormat, result.getText());
+          handleDecoded(rawFormat, result.getText(), evidenceUrl);
         })
         .catch(() => {
           setError(
@@ -257,6 +330,7 @@ export default function Home() {
   const clearHistory = () => {
     setHistory([]);
     setLastResult(null);
+    lastDecodeRef.current = { value: "", time: 0 };
   };
 
   const scanDisabled =
@@ -282,7 +356,7 @@ export default function Home() {
 
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-3 sm:gap-4">
             {/* ===== Kolom kiri: viewport scanner ===== */}
-            <div className="bg-[#12161A] border border-white/10 rounded-xl sm:rounded-2xl p-2.5 sm:p-4">
+            <div className="bg-[#12161A] border border-white/10 rounded-xl sm:rounded-2xl p-2.5 sm:p-4 self-start">
               <div className="relative aspect-video rounded-lg sm:rounded-xl overflow-hidden border border-white/10 bg-black">
                 <video
                   ref={videoRef}
@@ -465,7 +539,8 @@ export default function Home() {
                         >
                           {h.format}
                         </span>
-                        <span className="text-stone-300 truncate flex-1">
+                        {/* whitespace-pre: spasi di depan/belakang tetap tampil */}
+                        <span className="text-stone-300 truncate flex-1 whitespace-pre">
                           {h.rawValue}
                         </span>
                         <span className="text-stone-500 shrink-0 hidden sm:inline">
@@ -498,29 +573,39 @@ export default function Home() {
                       <p className="font-scan-mono text-[9px] sm:text-[10px] tracking-[0.15em] sm:tracking-[0.2em] text-black uppercase">
                         Result Card
                       </p>
-                      <button
-                        onClick={copyCardAsImage}
-                        disabled={copied}
-                        className={`flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs font-medium px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 ${
-                          copied
-                            ? "border-green-400/40 text-green-400 bg-green-400/10"
-                            : "border-black/15 text-black/70 hover:bg-black/5 hover:text-black"
-                        }`}
-                      >
-                        {copied ? (
-                          <>
-                            <Check size={12} className="sm:w-3.5 sm:h-3.5" />{" "}
-                            Copied
-                          </>
-                        ) : (
-                          <>
-                            <Copy size={12} className="sm:w-3.5 sm:h-3.5" />{" "}
-                            Copy as Image
-                          </>
-                        )}
-                      </button>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={copyCardAsImage}
+                          disabled={copied}
+                          className={`flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs font-medium px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 ${
+                            copied
+                              ? "border-green-400/40 text-green-400 bg-green-400/10"
+                              : "border-black/15 text-black/70 hover:bg-black/5 hover:text-black"
+                          }`}
+                        >
+                          {copied ? (
+                            <>
+                              <Check size={12} className="sm:w-3.5 sm:h-3.5" />{" "}
+                              Copied
+                            </>
+                          ) : (
+                            <>
+                              <Copy size={12} className="sm:w-3.5 sm:h-3.5" />{" "}
+                              Copy as Image
+                            </>
+                          )}
+                        </button>
+                        <button
+                          onClick={downloadCard}
+                          className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs font-medium px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-black/15 text-black/70 hover:bg-black/5 hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60"
+                        >
+                          <Download size={12} className="sm:w-3.5 sm:h-3.5" />{" "}
+                          Download
+                        </button>
+                      </div>
                     </div>
 
+                    {/* cardRef membungkus card + evidence → satu gambar saat copy/download */}
                     <div
                       ref={cardRef}
                       className="relative bg-[#F0EBDD] text-[#1C1A15] rounded-lg p-4 sm:p-5 shadow-xl overflow-hidden"
@@ -588,7 +673,7 @@ export default function Home() {
                               Expected Value
                             </dt>
                             <dd
-                              className={`text-right break-all ${
+                              className={`text-right break-all whitespace-pre-wrap ${
                                 lastResult.valueMatch === false
                                   ? "text-red-600 font-bold"
                                   : "text-emerald-700"
@@ -616,8 +701,9 @@ export default function Home() {
                         </div>
                         <div className="flex justify-between gap-2 pt-1 text-[10px] sm:text-xs">
                           <dt>Value Scan</dt>
+                          {/* whitespace-pre-wrap: spasi di depan angka tetap tampil */}
                           <dd
-                            className={`text-right break-all ${
+                            className={`text-right break-all whitespace-pre-wrap ${
                               lastResult.valueMatch === false
                                 ? "text-red-600 font-bold"
                                 : "text-red-600"
@@ -627,6 +713,20 @@ export default function Home() {
                           </dd>
                         </div>
                       </dl>
+
+                      {/* Evidence: ikut ter-copy/download bersama card */}
+                      {lastResult.evidence && (
+                        <div className="mt-4 pt-3 border-t border-dotted border-[#1C1A15]/30">
+                          <p className="font-scan-mono text-[10px] uppercase tracking-widest text-[#1C1A15]/60 mb-2">
+                            Evidence · {lastResult.scannedAt}
+                          </p>
+                          <img
+                            src={lastResult.evidence}
+                            alt="Foto bukti scan"
+                            className="w-full rounded border border-[#1C1A15]/20"
+                          />
+                        </div>
+                      )}
                     </div>
                   </>
                 ) : (
@@ -647,7 +747,7 @@ export default function Home() {
                         {lastResult.judgement}
                       </p>
                     )}
-                    <p className="text-stone-500 text-[10px] sm:text-xs mt-2 break-all font-scan-mono">
+                    <p className="text-stone-500 text-[10px] sm:text-xs mt-2 break-all whitespace-pre-wrap font-scan-mono">
                       {lastResult.rawValue}
                     </p>
                   </div>
