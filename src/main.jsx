@@ -9,14 +9,15 @@ import { registerSW } from "virtual:pwa-register";
 
 registerSW({ immediate: true });
 
+const isDesktop = import.meta.env.MODE === "desktop";
+const Router = isDesktop ? HashRouter : BrowserRouter;
+
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <BrowserRouter basename="/qr-reader">
-      {/* <HashRouter> */}
+    <Router basename={isDesktop ? "/" : "/qr-reader"}>
       <ThemeProvider>
         <App />
       </ThemeProvider>
-      {/* </HashRouter> */}
-    </BrowserRouter>
+    </Router>
   </React.StrictMode>,
 );

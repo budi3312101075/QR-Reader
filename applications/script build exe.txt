@@ -7,3 +7,7 @@ pyinstaller --onefile --noconsole --clean --version-file version.txt --icon=icon
 pyinstaller --onefile --windowed --icon="icon.ico" --add-data "../frontend/dist;dist" main.py
 
 pyinstaller --onefile --windowed --icon="icon.ico" --add-data "../dist;dist" main.py
+
+for release
+
+python release.py 1.0.2      ----   yang belakang adalah versinya

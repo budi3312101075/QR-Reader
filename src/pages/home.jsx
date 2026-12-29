@@ -80,6 +80,7 @@ export default function Home() {
   const [copied, setCopied] = useState(false);
   const [history, setHistory] = useState([]);
   const [error, setError] = useState("");
+  const MAX_VALUE_LENGTH = 9;
 
   useEffect(() => {
     readerRef.current = new BrowserMultiFormatReader();
@@ -166,11 +167,15 @@ export default function Home() {
     const valueMatch = currentCompareValue
       ? value === currentExpectedValue
       : null;
+    // value tidak di-trim: spasi ikut dihitung
+    const tooLong = value.length > MAX_VALUE_LENGTH;
 
     let judgement = null;
     if (currentExpectedType) {
       judgement =
-        typeMatch && (!currentCompareValue || valueMatch) ? "PASS" : "NG";
+        typeMatch && (!currentCompareValue || valueMatch) && !tooLong
+          ? "PASS"
+          : "NG";
     }
 
     const result = {
@@ -183,6 +188,7 @@ export default function Home() {
       expectedValue: currentExpectedValue,
       typeMatch,
       valueMatch,
+      tooLong,
       judgement,
       evidence,
       scannedAt: new Date().toLocaleTimeString(),
@@ -702,14 +708,19 @@ export default function Home() {
                         <div className="flex justify-between gap-2 pt-1 text-[10px] sm:text-xs">
                           <dt>Value Scan</dt>
                           {/* whitespace-pre-wrap: spasi di depan angka tetap tampil */}
-                          <dd
-                            className={`text-right break-all whitespace-pre-wrap ${
-                              lastResult.valueMatch === false
-                                ? "text-red-600 font-bold"
-                                : "text-red-600"
-                            }`}
-                          >
+                          <dd className="text-right break-all whitespace-pre-wrap text-red-600">
                             {lastResult.rawValue}
+                          </dd>
+                        </div>
+                        <div
+                          className={`flex justify-between gap-2 text-[10px] sm:text-xs ${
+                            lastResult.tooLong ? "text-red-600 font-bold" : ""
+                          }`}
+                        >
+                          <dt>Jumlah Karakter</dt>
+                          <dd>
+                            {lastResult.rawValue.length} (maks{" "}
+                            {MAX_VALUE_LENGTH})
                           </dd>
                         </div>
                       </dl>
